@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "builder": "host",
+  "inspector_for_gemini": "codex",
+  "gemini_review": false,
+  "models": {
+    "claude": {
+      "model": null,
+      "effort": null
+    },
+    "codex": {
+      "model": "gpt-6.2-astra",
+      "effort": "medium"
+    },
+    "gemini": {
+      "model": null,
+      "effort": null
+    }
+  },
+  "cli": {
+    "claude": null,
+    "codex": null,
+    "gemini": null
+  },
+  "rounds": {
+    "plan": 3,
+    "fix": 2,
+    "inspect": 2
+  }
+}
