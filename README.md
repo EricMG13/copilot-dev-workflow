@@ -50,7 +50,7 @@ Implementers are the only agents that edit code. Reviewers are read-only. The ex
 | Minimal solutions | `ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt`, `ponytail-help` | MIT |
 | Review | `adversarial-reviewer`, `confidence-review`, `rewrite-tournament`, `security-review`, `sweep` | MIT |
 | Planning and structure | `prior-art`, `project-gates`, `grilling`, `codebase-design`, `domain-modeling`, `resolving-merge-conflicts` | MIT |
-| Design | `impeccable` (design, critique and polish), `unslop` (removes AI-looking interface tells) | Apache-2.0, CC-BY-4.0 |
+| Design | `impeccable` (design, critique and polish), `unslop` (removes AI-looking interface tells); `design-grill` (one-question screenshot critique with a taste ledger; written for this repository) | Apache-2.0, CC-BY-4.0; `design-grill` MIT |
 
 Implementers apply `ponytail`, and `ponytail-review` runs on the diff before merge. UI work uses the two design skills together with the owner's design rules. `impeccable`'s live-browser and hook scripts need Node and may not run on the Copilot cloud agent; Copilot's pull request states whether they did.
 
