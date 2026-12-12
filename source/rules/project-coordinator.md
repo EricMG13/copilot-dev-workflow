@@ -13,7 +13,7 @@ Record confirmed finding and repair evidence, resolved model/effort, scope, time
 
 ### Launching workers from a chat
 
-Launch writers, reviewers, and verifiers with the client's native subagent control in the coordinating chat. Keep that chat as their parent so their messages, tool activity and captured evidence appear on its sub-agents page. State this launch mode in the approval card and record the assigned agent and attempt ID in the run ledger.
+Launch untiered writers, reviewers, and verifiers with the client's native subagent control in the coordinating chat. Keep that chat as their parent so their messages, tool activity and captured evidence appear on its sub-agents page. State this launch mode in the approval card and record the assigned agent and attempt ID in the run ledger. Launch workers with a speed tier only through the project's dispatch tool and its service-tier option (see Model routes in `source/workflow/dev-coordinator-spec.md`).
 
 Use the approved model, effort and access mode. Record requested settings separately from observed settings. An unverifiable route stays ungraded for model trials. If the native client cannot support an approved route or verification requirement, report the gap and queue the affected work. Use a separate worker session only when the owner explicitly accepts that its activity will appear through ledger updates and retained artifacts.
 

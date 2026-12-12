@@ -18,12 +18,12 @@ Read these before writing anything.
 | `source/rules/claude-global.md` | Model ladder, fix rounds, coordinator sessions, pre-merge review, finish order |
 | `source/rules/codex-global.md`, `source/rules/antigravity-global.md` | The same rules reworded for two other clients |
 | `source/rules/project-session-rules.md`, `source/rules/project-coordinator.md` | One project's application: coordinator, PR manager, scoped pre-merge checklist |
-| `source/model-matrix.md`, `source/agents/claude/`, `source/agents/codex/` | The eight `mx-*` roles and their prompts in two dialects |
+| `source/model-matrix.md`, `source/agents/claude/`, `source/agents/codex/` | The eight `mx-*` roles and their prompts in two dialects, plus `source/agents/claude/Explore.md` (the search agent; Claude only) |
 | `source/settings-review.md` | Settings per client, the concept map and the "Review commands" table. Use its **GitHub Copilot** column as your mapping |
 | `source/workflow/dev-coordinator-spec.md`, `source/commands/dev.md`, `source/skills-project/dev/` | The `/dev` coordinator |
 | `source/workflow/pr-manager-ruling.md`, `source/commands/pr-manager.md`, `source/skills-project/pr-manager/` | The PR manager |
 | `source/commands/advisor.md` | The `/advisor` plan critique |
-| `source/hooks/dep-guard.py`, `source/hooks/dep_guard_test.py` | The dependency guard and its tests |
+| `source/hooks/dep-guard.py`, `source/hooks/dep_guard_test.py` | The dependency guard and its tests. The builder done gate is described in `source/settings-review.md` (its script is project code and is not copied) |
 | `source/xloop.json` | Round limits of the cross-vendor loop (plan 3, fix 2, inspect 2) |
 | `.github/skills/` | Vendored skills, to adapt in place |
 | `THIRD-PARTY-NOTICES.md`, `LICENSE` | Attribution you must keep |
@@ -50,14 +50,14 @@ Use only the frontmatter fields named here.
 
 **2. `AGENTS.md`** (repository root): the full adapted rules under headings, with the routing and gates tables.
 
-**3. `.github/agents/*.agent.md`**: nine files, the eight `mx-*` roles plus `coordinator`. Each body stays under 30,000 characters and is adapted from the matching `source/agents/` prompt.
+**3. `.github/agents/*.agent.md`**: ten files, the eight `mx-*` roles plus `coordinator` and `explore`. Each body stays under 30,000 characters and is adapted from the matching `source/agents/` prompt.
 - Required frontmatter: `name`, `description`, `tools`, `model`.
 - Add `reasoning-effort` per the routing table. Where an ordered `model` list is supported, use it for the fallbacks in the table.
 - `coordinator` also carries `agents` (allow-list of the eight `mx-*` names) and needs the `agent` tool. No `mx-*` agent has the `agent` tool: implementers and reviewers never dispatch.
 - `tools` use only the documented aliases `execute, read, edit, search, agent, web, todo`:
   - `mx-scaffold`, `mx-feature`: `read, search, edit, execute, todo`.
   - `mx-precise`, `mx-invariants`, `mx-autonomous`, `mx-adversary`: `read, search, execute`. No `edit`.
-  - `mx-advisor`: `read, search`.
+  - `mx-advisor`, `explore`: `read, search`. `explore` is a read-only search agent adapted from `source/agents/claude/Explore.md`: it returns `path:line` entries and never reviews, judges or edits; the coordinator and implementers use it for file and symbol lookups.
   - `mx-architect`: `read, search, execute, edit`; its body restricts `edit` to documents (specs, plans, decision records, briefs, review reports). It never writes code.
   - `coordinator`: `read, search, edit, execute, agent, todo, web`; its body restricts `edit` to briefs, plans, `VERIFICATION.md` and PR text. It writes no code.
 - Do not use the retired `infer` field.
@@ -74,6 +74,7 @@ Do not create `.github/prompts/` files: prompt files are deprecated.
 **6. `.github/hooks/*.json`**, in the form `{"version":1,"hooks":{"preToolUse":[{"type":"command","bash":"...","timeoutSec":30}]}}`:
 - Dependency guard: port `source/hooks/dep-guard.py` to `.github/hooks/dep-guard.py` for the Linux cloud agent (no Homebrew interpreter path, no client-specific log or kill-switch paths; keep an environment-variable kill switch). Keep its policy (deny only an explicit install of a name the public registry does not know; anything uncertain asks or passes). Port and run its tests.
 - The cloud agent's network is restricted to GitHub hosts by default, so registry lookups may fail there. An unreachable registry must produce the guard's existing documented, logged fail-open, never a deny and never a silent pass. List the registry hosts in the PR body for the owner; do not change the firewall yourself.
+- Done gate: where the surface supports a `subagentStop` (or `agentStop`) hook, a hook that runs when `mx-scaffold` or `mx-feature` stops. It runs the repository's gate command and the tests named in the task brief on the candidate, and writes a result file with a status (`passed`, `failed`, `skipped`, `error`). It is described under "Project-level Claude hooks" in `source/settings-review.md`; write a small portable script, not a copy of the source project's. Whether such a hook can block a stop is not confirmed: record the finding. Where it cannot block, the task reviewer enforces the result file (see "Per-task review proof" below).
 - Secret scan: a hook step that runs `gitleaks` on the working tree at `agentStop` (or the nearest documented event) and reports findings.
 
 **7. `.github/workflows/copilot-setup-steps.yml`**: exactly one job named `copilot-setup-steps`, using only `steps`, `permissions`, `runs-on`, `services`, `snapshot` and `timeout-minutes` (59 or less). It installs what the hooks and checks need: Python 3.11 or later and `gitleaks`.
@@ -91,15 +92,17 @@ Do not create `.github/prompts/` files: prompt files are deprecated.
 | `coordinator` | GPT-6 Astra | medium | briefs and records only | none |
 | `mx-scaffold` | Claude Sonnet 5.5 | low | code | GPT-6 Luna, low |
 | `mx-feature` | Claude Sonnet 5.5 | medium | code | GPT-6 Luna, medium |
-| `mx-precise` | Claude Opus 5.5 | medium | nothing | none |
+| `mx-precise` | Claude Opus 5.5 | high | nothing | none |
 | `mx-invariants` | Claude Opus 5.5 | high | nothing | none |
 | `mx-autonomous` | Claude Opus 5.5 | high | nothing | none |
 | `mx-adversary` | Claude Opus 5.5 | xhigh | nothing | none |
 | `mx-advisor` | Claude Opus 5.5 | high | nothing | none |
 | `mx-architect` | GPT-6 Sol | high | documents only | Claude Opus 5.5, xhigh |
+| `explore` | GPT-6 Luna | low | nothing | none |
 
 - All implementation and fixes run on Sonnet. Luna is used only when Sonnet is unavailable, at the same effort, and the report says so.
 - `mx-architect` on Sol is the cross-vendor pre-merge reviewer and writes development documents. When Sol is unavailable it runs on Opus 5.5 at xhigh and the report says so.
+- `explore` replaces the source project's Haiku `Explore` agent. Copilot has no Haiku, and the prompt allows five models only, so the cheapest of them, GPT-6 Luna, is used. That this is the cheapest model Copilot offers is **unverified**; check the model picker and record the finding. If `explore` returns `No match found.`, the caller repeats the search itself.
 - A model or effort change is a new sub-agent, never a mid-thread switch. Hand off through files.
 - Every report records the requested and the observed model and effort. A model that cannot be observed is recorded as `unverified`.
 
@@ -111,13 +114,14 @@ Adapt these into `AGENTS.md` and the agent bodies in your own concise wording. D
 - **Before building.** Prior-art search (this repository, the owner's other repositories, then public GitHub), recording queries, findings and the decision: reuse, repurpose, adapt, or build new and why. Keep project detail out of public queries. Grill before building: when a real decision is open, ask at most five questions, one at a time, each with a recommended answer, as issue or PR comments; then state remaining assumptions.
 - **Briefs and reports.** Every brief and reviewer prompt states: no stub or fake value standing in for real behaviour; no catch-all that hides a failure unless the fail-open is documented and logged; the task's answer key, which the implementer does not edit, and its comparison, which the implementer does not weaken. Every report ends with a `Not verified:` line.
 - **Fixes.** A code fix starts with a test that fails for the reported cause. Reviewers save each probe as a script named in the finding; the fixer reruns those probes and reports their exit codes.
-- **Fix-round ladder.** At most two Sonnet fix rounds per task. A third is an `mx-autonomous` root-cause plan executed by a fresh `mx-feature`. No fourth: open findings go to the owner. Only a round that fixes a High or Medium finding counts.
-- **Review.** Only High and Medium findings reopen review; Low and Info wait for one batch at the end. A pass ends the loop. `mx-precise` reviews each code task. `mx-adversary` runs only on money, ordering or concurrency, security, auth, secrets and trust-boundary code, never on UI, copy, docs or test-only diffs. Batch small docs and config tasks into one dispatch and one `mx-feature` review.
+- **Fix-round ladder.** At most two fix rounds per task, on Sonnet. If the first fails, the second is the root-cause round: an `mx-autonomous` plan executed by a fresh `mx-feature`. No third: open findings go to the owner (source project rulings D600 and D610; `source/rules/claude-global.md` still describes a third round, and this ruling is the newer one). Only a round that fixes a High or Medium finding counts.
+- **Per-task review proof.** Every acceptance criterion in a brief names the test or probe that proves it. The task reviewer reruns the named tests on the candidate SHA and reports each command with its exit code; a builder's claim is not evidence, and a task whose done-gate result is missing or not `passed` is built, not done. For a user-visible diff, including a backend change that alters the display, the reviewer also builds and serves the candidate, drives the affected page and reports the candidate SHA, capture paths and times, browser, viewport, route, fixture, expected and observed; without a fresh capture the review says "browser proof missing" and the task is not done. Apply a desktop web interface checklist to the rendered pages: the upstream `vercel-labs/web-interface-guidelines` list (the source project pinned commit `434b7f91364665f2f733b310ec54809bf8f37937`), limited to desktop items. It is not vendored here: read it from GitHub, record the commit you read and keep it as a checklist in `AGENTS.md` or a skill, with its licence checked before copying text.
+- **Review.** Only High and Medium findings reopen review; Low and Info wait for one batch at the end. A pass ends the loop. `mx-precise` reviews each code task. `mx-adversary` runs only on money, ordering or concurrency, security, auth, secrets and trust-boundary code, never on UI, copy, docs or test-only diffs. Batch small docs and config tasks into one dispatch and one batched review by the vendor that did not write the change (D600).
 - **Done.** The project's gates ran and exited 0; a syntax check does not count. Carry the gates table from `source/rules/shared.md` section 3. Per task run only affected tests; the full suite runs once per branch and in CI.
 - **Minimal solutions.** Implementers (`mx-scaffold`, `mx-feature`) apply the `ponytail` skill: the smallest change that meets the brief. `ponytail-review` runs on the branch diff before merge, as the over-engineering row of the gates table requires.
 - **Probe safety.** No probe, test or script exhausts a real OS limit (threads, processes, file descriptors, memory, disk). Simulate the failure or cap loops at 1,000 or fewer. Use `timeout` for bounded runs.
-- **Ledger.** One line per task in `VERIFICATION.md`: `agent=<name> fix-rounds=<n> gates-first-pass=<y|n|n/a>`, written by the coordinator only. A PR without its ledger lines is not ready.
-- **Finish order.** Gates; then `confidence-review`, `rewrite-tournament`, `ponytail-review` and `sweep` in discover mode on the branch diff; then the `mx-architect` pre-merge review running `adversarial-reviewer`; then Copilot code review on the PR, plus the `security-review` skill when the diff touches sensitive code; then the owner's merge. Docs and config PRs take one `mx-feature` review instead.
+- **Ledger.** One line per task in `VERIFICATION.md`: `task=<id> agent=<name> route=<model>/<effort> fix-rounds=<n> gates-first-pass=<y|n|n/a>`, written by the coordinator only (`route=` records the model and effort actually observed, or `unverified`). A PR without its ledger lines is not ready. A line with more than 2 fix rounds goes to the owner (D610).
+- **Finish order.** Gates; then `confidence-review`, `rewrite-tournament`, `ponytail-review` and `sweep` in discover mode on the branch diff; then the `mx-architect` pre-merge review running `adversarial-reviewer`; then Copilot code review on the PR, plus the `security-review` skill when the diff touches sensitive code; then the owner's merge. Docs and config PRs take one batched review by the vendor that did not write the change instead (D600).
 - **Pre-merge review.** A fresh `mx-architect` that did not write or coordinate the change. Severity map: CRITICAL to High, WARNING to Medium, NOTE to Low. If `adversarial-reviewer` is not present, it reviews for correctness, security and requirement gaps with the same map.
 - **Commands.** Follow the "Review commands" table. `/code-review` becomes Copilot code review on the PR plus the `requesting-code-review` skill. `/ship` has no Copilot equivalent: document the manual steps (request Copilot code review on the PR, act on High and Medium findings only, then the owner merges).
 - **UI work.** Any task that changes a screen, report or dashboard keeps the owner's design rules (`source/rules/shared.md` section 6, carried into `AGENTS.md`) and uses the design skills alongside them: `impeccable` for design, critique and polish, `unslop` to remove AI-looking interface tells, and `design-grill` to interview the owner about screenshots and propose findings and taste rules. The design rules win on conflict.
@@ -154,7 +158,7 @@ Put each command, exit code and result in the PR body.
 
 The owner checks your PR against this list. Do not edit it.
 
-- [ ] Nine agent files exist with the frontmatter and tool lists above; no reviewer has `edit`; only `coordinator` has `agent`.
+- [ ] Ten agent files exist with the frontmatter and tool lists above; no reviewer has `edit`; only `coordinator` has `agent`; `explore` is read-only and its model choice is recorded as unverified.
 - [ ] The routing table in `AGENTS.md` matches this prompt's exactly, fallbacks included.
 - [ ] Skills `dev`, `advisor` and `pr-manager` exist; no `.github/prompts/` directory exists.
 - [ ] Every rule under "Rules to carry" appears in `AGENTS.md` or an agent body, in adapted wording.

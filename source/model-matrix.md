@@ -7,7 +7,7 @@ Reference table; the rules that use it live in the global rules file. Updated 20
 | :--- | :--- | :--- | :--- | :--- |
 | `mx-scaffold` | Sonnet 5.5 (`claude-sonnet-5-5`) | `low` | Scaffolding & scripts | Configs, pre-commit rules, docstrings, regex, test fixtures, gate scaffolding |
 | `mx-feature` | Sonnet 5.5 | `medium` | Rapid feature coding | Standard endpoints, UI wiring, routine bug fixes, PR drafts, scoped re-reviews |
-| `mx-precise` | Opus 5.5 (`claude-opus-5-5`) | `medium` | Task review (read-only) | Default task reviewer: spec compliance, then quality; critical paths, deterministic calculations, strict diff limits |
+| `mx-precise` | Opus 5.5 (`claude-opus-5-5`) | `high` | Task review (read-only) | Default task reviewer: spec compliance, then quality; critical paths, deterministic calculations, strict diff limits |
 | `mx-invariants` | Opus 5.5 | `high` | Invariant review (read-only) | Race conditions, state transitions, spend reconciliation, row locking |
 | `mx-autonomous` | Opus 5.5 | `high` | Long-horizon investigation (read-only) | Cross-cutting root-cause debugging, phased-plan review across callers, third-fix-round root cause and fix plan |
 | `mx-adversary` | Opus 5.5 | `xhigh` (cap) | Adversarial audit | Pre-merge security review, two-connection race verification (read-only) |
@@ -28,7 +28,7 @@ Why this shape (Anthropic guidance): Opus 5.5 at `medium` matches Opus 5 at `hig
         │
 2. FEATURE DIFFS & SCAFFOLDING  mx-scaffold / mx-feature  (Sonnet 5.5 @ low / medium)
         │
-3. TASK REVIEW                 mx-precise  (Opus 5.5 @ medium, review only)
+3. TASK REVIEW                 mx-precise  (Opus 5.5 @ high, review only)
         │
    FIX ROUND 3 (last)           mx-autonomous plan → fresh mx-feature  (Opus 5.5 @ high → Sonnet 5.5 @ medium)
         │

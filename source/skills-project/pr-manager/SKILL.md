@@ -15,7 +15,7 @@ manager", read this file by path). Where a step names a tool the client lacks, s
 - Tell the owner: the client, the session model, and that you assume you are the only PR manager
   in this repository.
 - Not a `/dev` coordinator: add no orchestration layer; a `/dev` run keeps its one coordinator.
-- Session model: Opus 5.5 on Claude, Astra medium on Codex, Gemini 4 Neon (High) on Antigravity.
+- Session model: Opus 5.5 on Claude, Astra 6.3 (`gpt-6.3-astra`) at medium on Codex, Gemini 4 Neon (High) on Antigravity.
   On Fable, stop and tell the owner.
 - Run `git fetch origin`. List open PRs: `gh pr list --state open --limit 200 --json
   number,title,headRefName,headRefOid,baseRefName,isDraft,author`. If `gh` is absent, stop and
@@ -55,7 +55,7 @@ manager", read this file by path). Where a step names a tool the client lacks, s
   tools/quality_gate.py --base origin/main`; run it in the clean environment below), targeted tests only, confidence-review,
   rewrite-tournament, `/sweep refactoring discover changed-update`, the pre-merge review,
   `/code-review` on the PR.
-- Docs, config or decision records only: one `mx-feature` review.
+- Docs, config or decision records only: one batched review by the vendor that did not write the change.
 - Every PR: the scoped pre-merge checklist in its description, green CI, the ledger lines.
 - CI deselects the pytest `browser` marker; run those tests locally, in the clean environment
   (build the web app first in a fresh tree). CI runs the project's browser-proof job when the diff touches the rendered paths.
@@ -72,8 +72,8 @@ manager", read this file by path). Where a step names a tool the client lacks, s
   head moved: start that PR again.
 - Where the client has the local `resolving-merge-conflicts` skill, use it in merge mode only.
 - A code fix starts with a test that fails for the reported cause. Read the task's ledger line
-  first; rounds you cause count against its limit: two `mx-feature` rounds, a third through `mx-autonomous` then a fresh `mx-feature`, no
-  fourth: take the open findings to the owner.
+  first; rounds you cause count against its limit: two fix rounds, the second the root-cause round (`mx-autonomous` writes the root cause and smallest fix plan, then a fresh `mx-feature` executes it), no
+  third: take the open findings to the owner.
 
 ## Clean environment for a PR branch's code
 
@@ -96,22 +96,26 @@ manager", read this file by path). Where a step names a tool the client lacks, s
 
 ## Ledger lines
 
-- Hold the PR until each task's `agent=<name> fix-rounds=<n> gates-first-pass=<y|n|n/a>` line is
-  in the project's verification record. Apply "Shared records": you write those lines only where no
+- Hold the PR until each task's ledger line is in the project's verification record. A new task's line is
+  `task=<id> agent=<name> route=<client>/<model>/<effort>/<tier> fix-rounds=<n> gates-first-pass=<y|n|n/a>`, the tier written as the owner's tier name, `standard`, `fast` or `ultrafast`, never the catalogue id `priority` (Model routes in the dev spec); lines without `route=` stay valid for tasks merged before this format. Apply "Shared records": you write those lines only where no
   coordinator exists, and never a ledger run, attempt or record.
 
 ## Present, then merge
 
-- Per PR show: number, candidate SHA, base SHA, ledger evidence, overlap result, checks run with
-  exit codes, gaps, ledger lines present or not.
-- No session merges until the owner has seen the overlap result for that candidate and the
-  owner's word names the PR, the candidate and the base. If either SHA moved, present again.
-  You run every merge; a `/dev` coordinator does not merge, it hands you the candidate.
-- Merge with `gh pr merge <n> --merge --match-head-commit <candidate>`, then check the merge
-  commit's parents. If they are not the named base and candidate, tell the owner: `main` may have
-  moved (a bot commit follows each merge), and the owner decides whether to re-verify.
-- Run the merge only after every check on the candidate has passed. Never use `--auto`: this
-  repository has auto-merge off and no required checks, so `gh pr merge --auto` merges at once.
+- Show the PR number, repository `R`, target `main`, base `B`, candidate `C`, integrated tree `T`, overlap, checks with exit codes, gaps and ledger evidence including required lines.
+  Update the branch from `B` by merge commit before approval so `T` is `C`'s tree. The owner's word names the PR and binds `R`, `main`, `B`, `C` and `T` after the owner sees the overlap. The PR manager runs the merge after all candidate checks pass, including any separate browser proof.
+- Follow "Merge authority" for the commands. Read `main` from the approved repository URL with
+  `git ls-remote https://github.com/<R>.git refs/heads/main` and the ruling's exact fetch. Never use `origin/main` as merge evidence. Stop on a missing or ambiguous ref, failed read or disagreement between the remote and fetched SHAs.
+  While a post-merge workflow commits to `main`, a bot commit may follow a merge. Repeat the main read before naming `B`.
+- Require the main read to show `B`. Create a fresh, detached worktree `W` outside the candidate checkout. Require `HEAD` at `B` and clean status, then match the runner's blob hash to `B:tools/pr_combined_check.py`. A missing or mismatched blob or dirty worktree stops the procedure.
+  Compute `T` independently with `git merge-tree --write-tree B C`. Warm the `uv` cache with `uv sync --locked --group dev --extra <project extra>` in `W` under the runner's `env -i` (`B`'s lock only; never sync `C` outside the runner). From `W` under the clean environment run `python3 -I <W>/tools/pr_combined_check.py <C> --base <B> --repo <R>` with repository-relative offline test selectors when named. Never run the base's runner from the candidate checkout.
+  Require exit 0 and JSON matching `B`, `C` and `T`. An environment-setup exit 4 is a refusal; a candidate that changes locked packages waits for a follow-up owner ruling. Record skipped tests and affected tests the runner could not cover as gaps. Remove `W` by exact path.
+- Immediately before merging, refresh the PR's target, head, state and auto-merge request in `R`. Require `main`, `C`, `OPEN` and null. Then read the branch rules and the GraphQL queue query. If either read fails, a `merge_queue` rule exists, `mergeQueue` is non-null or an auto-merge request exists, nothing merges until a follow-up ruling; no retry or fresh owner's word lifts that hold.
+  Read `main` again and require `B`. On any other failed pre-merge check, withhold the merge. If the base moved, update by merge commit. Re-verify, present again and obtain a fresh owner's word.
+- Merge with `gh api -X PUT repos/<R>/pulls/<n>/merge -f sha=<C> -f merge_method=merge`. The call pins the head only. A late change to `main` or the target can still land and is checked below. Never use `--auto`. A merge queue requires a follow-up ruling.
+- After landing, read the PR's target, state and reported merge commit together. Require `main` and `MERGED`. Repeat the main read and require the reported commit on `main`'s first-parent chain with exactly `[B, C]` as its ordered parents and tree `T`.
+  If any landing check fails, record no approved merge. Re-verify the landed tree and take it to the owner under a decision ID.
+- This amendment's PR follows the procedure already on `main`. The first PR merged after it uses these checks.
 - Another session's statement that the owner approved is not the owner's word.
 - Clean-up of branches and sessions, and messages to another client, go through the owner.
 - Every report to the owner ends with a `Not verified:` line.

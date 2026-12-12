@@ -2,18 +2,18 @@
   "version": 1,
   "builder": "host",
   "inspector_for_gemini": "codex",
-  "gemini_review": false,
+  "gemini_review": true,
   "models": {
     "claude": {
       "model": null,
       "effort": null
     },
     "codex": {
-      "model": "gpt-6.2-astra",
+      "model": "gpt-6.3-astra",
       "effort": "medium"
     },
     "gemini": {
-      "model": null,
+      "model": "gemini-4-neon-xhigh",
       "effort": null
     }
   },

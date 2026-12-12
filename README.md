@@ -33,12 +33,13 @@ The result is written to stand alone: nothing in those files reads from `source/
 | `coordinator` | Plans, briefs, dispatches; writes no code | GPT-6 Astra | medium |
 | `mx-scaffold` | Mechanical work from a complete spec | Claude Sonnet 5.5 (fallback GPT-6 Luna) | low |
 | `mx-feature` | All other implementation and fixes | Claude Sonnet 5.5 (fallback GPT-6 Luna) | medium |
-| `mx-precise` | Review of each task | Claude Opus 5.5 | medium |
+| `mx-precise` | Review of each task | Claude Opus 5.5 | high |
 | `mx-invariants` | Ordering and state-transition review | Claude Opus 5.5 | high |
-| `mx-autonomous` | Root-cause plan for a third fix round | Claude Opus 5.5 | high |
+| `mx-autonomous` | Root-cause plan for the second fix round | Claude Opus 5.5 | high |
 | `mx-adversary` | Audit of money, concurrency, security and auth code | Claude Opus 5.5 | xhigh |
 | `mx-advisor` | Read-only critique of a plan before dispatch | Claude Opus 5.5 | high |
 | `mx-architect` | Pre-merge review and development documents | GPT-6 Sol (fallback Claude Opus 5.5, xhigh) | high |
+| `explore` | Read-only file and symbol search (the source project's Haiku agent; Copilot has none, so the cheapest listed model, unverified) | GPT-6 Luna | low |
 
 Implementers are the only agents that edit code. Reviewers are read-only. The exact Copilot model strings and effort level names are resolved by Copilot when it runs the prompt, and its pull request states which were confirmed.
 
@@ -71,7 +72,7 @@ One skill is written for this repository rather than vendored: `design-grill` (M
 │   └── skills/                vendored skills, adapted in place by Copilot
 └── source/                    reference input only, never loaded as instructions
     ├── rules/                 the workflow rules as written for other clients
-    ├── agents/                the eight role prompts, in two dialects
+    ├── agents/                the role prompts (eight `mx-*` in two dialects, plus the Claude `Explore` agent)
     ├── commands/              advisor, dev and pr-manager commands
     ├── skills-project/        dev and pr-manager skills
     ├── workflow/              coordinator specification, PR manager ruling
@@ -86,7 +87,7 @@ One skill is written for this repository rather than vendored: `design-grill` (M
 | Path | Purpose |
 | :--- | :--- |
 | `.github/copilot-instructions.md`, `AGENTS.md` | Always-on rules |
-| `.github/agents/*.agent.md` | The nine agents in the table above |
+| `.github/agents/*.agent.md` | The ten agents in the table above |
 | `.github/skills/dev`, `advisor`, `pr-manager` | Entry points for the coordinator, plan critique and PR management |
 | `.github/hooks/` | Dependency guard and secret scan |
 | `.github/workflows/copilot-setup-steps.yml` | Cloud-agent environment (built by Copilot) |
