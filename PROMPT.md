@@ -34,7 +34,7 @@ Where a `source/` file contradicts this prompt (for example it names a model Cop
 
 The file formats below come from GitHub and VS Code documentation read on 2026-12-10. These points were **not confirmed** there. Check each against current documentation before relying on it and record the finding in the PR body:
 
-1. The exact `model` string format for each of the five models (a documented handoff example uses `<Model Name> (copilot)`). The owner's other configuration uses the IDs `gpt-6-luna`, `gpt-6.2-sol` and `gpt-6.2-astra`: hints, not Copilot strings.
+1. The exact `model` string format for each of the five models (a documented handoff example uses `<Model Name> (copilot)`). The owner's other configuration uses the IDs `gpt-6-luna`, `gpt-6.2-sol` and `gpt-6.3-astra`: hints, not Copilot strings.
 2. The accepted `reasoning-effort` level names, and whether `xhigh` exists.
 3. Whether the cloud coding agent honours per-agent `model`, `reasoning-effort`, `agents` and the `agent` tool (sub-agent dispatch), or only VS Code and the CLI do.
 4. Which frontmatter fields a `SKILL.md` may carry (require `name` and `description`; vendored skills also carry upstream extras such as `tier`, `category`, `dependencies`, `author`, `version`, `license`, `metadata`, `argument-hint`, which stay).
