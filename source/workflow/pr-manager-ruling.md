@@ -3,6 +3,7 @@
 
 by: owner (D5, D6, D7, D8, D10, D11 and the stated assumptions); the coordinator's rulings, D9 included, are marked as such
 date: 2026-12-02
+amended: 2026-12-12 (owner D600: fix rounds, docs review, ledger line format, Codex session model; owner D610: escalate a line above 2 fix rounds)
 
 A decision record for how open pull requests are managed. It changes no product behaviour, no
 runtime code and no dependency. The procedure is the `pr-manager` skill
@@ -22,7 +23,7 @@ only in one Claude session's memory, which Codex and Antigravity sessions cannot
   each PR to the owner for merge.
 - One PR manager per repository at a time (assumption stated to the owner). Nothing enforces it; a
   starting PR manager tells the owner it assumes it is the only one.
-- Session model: Opus 5.5 on Claude, Astra at medium effort on Codex, Gemini 4 Neon (High) on
+- Session model: Opus 5.5 on Claude, Astra 6.3 (`gpt-6.3-astra`) at medium effort on Codex, Gemini 4 Neon (High) on
   Antigravity. No PR manager session runs on Fable.
 - It is not a `/dev` coordinator and adds no orchestration layer. A `/dev` run keeps its one
   coordinator (project `AGENTS.md`, "Keep one coordinator").
@@ -35,9 +36,10 @@ only in one Claude session's memory, which Codex and Antigravity sessions cannot
   agent itself.
 - Mechanical PR work (verification entries, retargets, docs PRs) goes to `mx-scaffold` (was "a
   Sonnet sub-agent", owner, 2026-11-16).
-- Fix rounds the PR manager causes count against the task's limit under the existing counting
-  rule. It reads the task's ledger line first. At the limit it takes the open findings to the
-  owner.
+- Fix rounds the PR manager causes count against the task's limit: two fix rounds, the second the
+  root-cause round (`mx-autonomous` writes the root cause and smallest fix plan, then a fresh
+  `mx-feature` executes it), and no third. It reads the task's ledger line first. At the limit it
+  takes the open findings to the owner.
 
 ## Pushing to a branch (D6, amended by D8)
 
@@ -67,8 +69,10 @@ only in one Claude session's memory, which Codex and Antigravity sessions cannot
 - The plan's coordinator keeps writing the verification-record ledger lines (`VERIFICATION.md` in the source project) and the ledger's
   `merged` record.
 - The PR manager writes only the project's verification-record lines, and no ledger record, for PRs with no coordinator (cloud, or a run the owner calls orphaned with the push word; that is the owner's call).
-- It holds merge until each task's `agent=<name> fix-rounds=<n> gates-first-pass=<y|n|n/a>` line
-  is present in the PR. A line above 3 fix rounds goes to the owner.
+- It holds merge until each task's ledger line is present in the PR. A new task's line is
+  `task=<id> agent=<name> route=<client>/<model>/<effort>/<tier> fix-rounds=<n> gates-first-pass=<y|n|n/a>`,
+  the tier written as the owner's tier name; lines without `route=` stay valid for tasks merged
+  before that format. A line above 2 fix rounds goes to the owner (D610).
 - A value the PR manager cannot establish from the PR's evidence is written as not known and
   shown to the owner. It is never guessed.
 - D9 (coordinator's taken decision, 2026-12-02, not the owner's): a PR with no `/dev` run is recorded in the verification record only. No
@@ -96,13 +100,13 @@ only in one Claude session's memory, which Codex and Antigravity sessions cannot
 - Trust boundaries here (coordinator's ruling, 2026-12-02): hooks and hook scripts, settings files
   (for example `.claude/settings.json`, `.codex/hooks.json`, `.agents/hooks.json`), and the tool lists or
   model or permission fields of agent definitions. Prose rule files (`AGENTS.md`, `CLAUDE.md`,
-  `GEMINI.md`, agent prose) are docs and take one `mx-feature` review.
+  `GEMINI.md`, agent prose) are docs and take one batched review by the vendor that did not write the change (project `CLAUDE.md`).
 - User-visible change, backend changes that affect the display included: browser proof on the
   candidate revision and a design critique of the rendered state.
-- Anything that is not docs, config or decision records only: the project's quality gate, targeted tests,
+- Anything that is not docs, config or decision records only: the quality gate, targeted tests,
   confidence-review, rewrite-tournament, `/sweep refactoring discover changed-update`, the
   pre-merge review, and `/code-review` on the PR.
-- Docs, config or decision records only: one `mx-feature` review.
+- Docs, config or decision records only: one batched review by the vendor that did not write the change.
 - Every PR: the scoped pre-merge checklist in its description, green CI, and the ledger lines.
 - Where CI deselects browser-marked tests, those tests run locally, and any browser-proof CI job
   runs when the diff touches the rendered application's paths.
@@ -144,13 +148,13 @@ only in one Claude session's memory, which Codex and Antigravity sessions cannot
 - D10 (owner, 2026-12-02): the owner approved this ruling and its plan for dispatch.
 - D11 (owner, 2026-12-02, keeping 2026-11-17 "No, PR manager merges"): the PR manager runs every
   merge; a `/dev` coordinator does not merge itself, it hands its candidate to the PR manager.
-- The merge is `gh pr merge <n> --merge --match-head-commit <candidate>`; the flag guards only the
-  head. After it, the PR manager checks the merge commit's parents. If they are not the named base
-  and candidate, it tells the owner: a different base is expected when the target branch moved (a post-merge
-  workflow commits to `main` after each merge), and the owner decides whether to re-verify.
-- The merge runs only after every check on the candidate has passed. `--auto` is never used:
-  the source repository has auto-merge off and no required checks, so `gh pr merge --auto` merges at
-  once (it once merged a PR before CI finished, 2026-12-02).
+- Amended 2026-12-12 (D496, D537): the merge procedure is the five points below.
+  1. The owner's word binds the repository `<R>` (the one `gh -R` uses), the target ref `main`, the base `B`, the candidate `C` and the integrated tree `T = git merge-tree --write-tree B C`. The branch is first updated by merge commit, so `T` is `C`'s tree. `main` is always read from `<R>` itself, never from `origin/main` or another local ref ("the main read"): `git ls-remote https://github.com/<R>.git refs/heads/main` must print exactly one line, and its objects come by `git -c maintenance.auto=false -c gc.auto=0 fetch --no-tags --no-write-fetch-head --no-recurse-submodules https://github.com/<R>.git +refs/heads/main:refs/remotes/pr-check/main`, with exactly these options (no tag, no `FETCH_HEAD`, no submodule fetch, no maintenance). The main read shows a commit only when the `ls-remote` line and `refs/remotes/pr-check/main` after that fetch name the same SHA; a missing ref, a failed command or two different SHAs means no merge, and wherever a main read must show `B`, both must equal `B`. While the work-pc pack workflow still commits to `main`, a bot commit may follow a merge: repeat the main read, and name `B` only after it.
+  2. Before every merge, after every check on `C` has passed (browser proof included, run separately), the PR manager: makes the main read and requires `B`; makes `W` with `git worktree add --detach <W> <B>` at a fresh path outside every checkout of the candidate; confirms in `W` that `HEAD` is `B` and `git status --porcelain` is empty; confirms `git rev-parse <B>:tools/pr_combined_check.py` succeeds and equals `git hash-object <W>/tools/pr_combined_check.py` (absent or unequal: no merge); computes `T` itself in `W`; warms the `uv` cache, because the runner's setup is offline, with `uv sync --locked --group dev --extra <project extra>` in `W` under the same `env -i PATH="$PATH" HOME="$HOME" TMPDIR="$TMPDIR"` as the runner (`B`'s lock and code only; nothing from `C` is synced, built or run outside the runner's clone); runs, with `W` as working directory, `env -i PATH="$PATH" HOME="$HOME" TMPDIR="$TMPDIR" python3 -I <W>/tools/pr_combined_check.py <C> --base <B> --repo <R> --tests <the offline tests derived from the diff, as repository-relative paths>` (never through `uv run`; an absolute path, a path leaving the repository or an option in place of a test is refused with exit 4); continues only on exit 0 with the JSON's `base`, `candidate` and `tree` equal to `B`, `C` and `T`; treats an exit 4 naming environment setup as a refusal: no merge, and the owner is told the cause (a candidate that changes the locked packages cannot be checked offline from `B`'s cache, and merges only after a follow-up owner ruling on how its packages are fetched); records as a gap in its report to the owner any `tests.skipped` above 0 and any affected test it could not name (`slow`, `browser`, or skipped without the web build); removes `W` by exact path. The script is never run from the candidate's checkout; it runs the merged tree's gate and tests in its own disposable clone, offline, without `live`, `slow` or `browser` cases, and exits 4 when no named test executed. Then, immediately before the merge, in this order: (a) `gh pr view <n> -R <R> --json baseRefName,headRefOid,state,autoMergeRequest` must show `main`, `C`, open and null; (b) `gh api repos/<R>/rules/branches/main` must succeed and hold no rule of type `merge_queue`; (c) `gh api graphql -f query='{repository(owner:"<owner>",name:"<name>"){mergeQueue(branch:"main"){id}}}'` must succeed with `mergeQueue` null; (d) the main read must show `B`; (e) `gh api -X PUT repos/<R>/pulls/<n>/merge -f sha=<C> -f merge_method=merge`. If any of (a)–(d) fails, (e) is not sent. When (a) shows an auto-merge request, or (b) or (c) fails or shows a queue, point 5 holds and no later retry, re-verification or owner's word lifts it. Otherwise: update the branch by merge commit if the base moved, verify again, obtain the owner's word again. A change between (d) and (e) is not prevented, only detected by point 3.
+  3. After landing, the PR manager reads `gh pr view <n> -R <R> --json baseRefName,state,mergeCommit` in one call and requires `main` and `MERGED`; repeats the main read; and requires `mergeCommit.oid` to appear in `git rev-list --first-parent refs/remotes/pr-check/main` (on `main`'s first-parent chain; bot commits after it are allowed, reaching `main` through a second parent is not enough), its parents to be exactly `[B, C]` in that order and its tree `T`. Otherwise no approved merge is recorded: the PR manager re-verifies the landed tree and takes it to the owner under a decision ID.
+  4. `--auto` is never used, whether or not required checks exist; with none (today) `gh pr merge --auto` merges at once (it once merged a PR before CI finished, 2026-12-02). `gh pr merge` is not the merge command: on a branch with a queue it enqueues instead of merging.
+  5. A merge queue is not used. When (b) or (c) shows one or cannot be read, or an auto-merge request exists, nothing is merged until a follow-up ruling defines how the group's base SHA, head and PR identity bind to the landing.
+  Transition: this amendment's own PR merges under the text it replaces; the first PR merged after it is the first under points 2 and 3.
 - The PR manager presents each PR with its candidate SHA, base SHA, the overlap result, the checks
   run and their results, and the gaps.
 - One rule for every session (coordinator's ruling, joining the owner's 2026-11-16 and 2026-11-17

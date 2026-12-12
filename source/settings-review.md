@@ -1,7 +1,7 @@
 <!-- Source copy for adaptation; sanitised. Not loaded by Copilot. -->
 # Settings review across providers
 
-A sanitised summary of how the workflow is configured on each client, so it can be mapped onto GitHub Copilot. Token, key and path values are omitted. The Copilot column rests on `copilot-docs` facts fetched 2026-12-10 from docs.github.com and code.visualstudio.com; items marked "not confirmed" were not confirmed there.
+A sanitised summary of how the workflow is configured on each client, so it can be mapped onto GitHub Copilot. Token, key and path values are omitted. Refreshed 2026-12-12 from the live settings; the Copilot column rests on `copilot-docs` facts fetched 2026-12-10 from docs.github.com and code.visualstudio.com; items marked "not confirmed" were not confirmed there.
 
 ## Claude Code (`~/.claude/settings.json`)
 
@@ -10,11 +10,12 @@ A sanitised summary of how the workflow is configured on each client, so it can 
 | env | `ENABLE_TOOL_SEARCH=true` | Defer tool schemas, load on demand |
 | env | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=8` | Cap parallel sub-agents |
 | env | `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` | Default sub-agent model alias; does not override `mx-*` frontmatter models (tested 2026-11-25) |
-| env | `CLAUDE_CODE_PLUGIN_DIRS` (value omitted) | Extra plugin directories |
+| env | `CLAUDE_CODE_PLUGIN_DIRS` (value omitted; two local mod directories: a context meter and a decision logger) | Extra plugin directories |
 | permissions | `defaultMode: auto` | Auto permission mode |
 | model | `effortLevel: high`, `outputStyle: concise`, `autoCompactWindow: 500000` | Session default effort, terse output, compaction at 500K tokens |
 | skillOverrides | 42 skills set `off` (mobile, cloud, legal, growth and similar unrelated domains; `grill-me` off in favour of `grilling`) | Keep the loaded skill list small |
 | enabledPlugins | 5 on: `superpowers` (official marketplace), `ponytail`, `fallow`, two supply-chain/security audit plugins; 8 off | Workflow skills and reviewers |
+| modelSettings | `autoCompactWindow: auto` for each listed Claude model id (Opus, Fable, Sonnet, Haiku generations) | Per-model compaction override |
 | statusLine | command script from the `ponytail` plugin | Status bar |
 | autoMode | allow-list of a few read-only or build commands for specific repos | Skip prompts for known-safe commands |
 
@@ -33,7 +34,18 @@ Hooks by event:
 | FileChanged | `feed.jsonl` | Fallow review feed hook |
 | Stop | all | Design detector full pass |
 
-Agents: `~/.claude/agents/mx-*.md`, frontmatter `name`, `description`, `model`, `effort`, `tools` (see `source/agents/claude/` and `source/model-matrix.md`). Command: `/advisor` (`source/commands/advisor.md`).
+Agents: `~/.claude/agents/mx-*.md`, frontmatter `name`, `description`, `model`, `effort`, `tools` (see `source/agents/claude/` and `source/model-matrix.md`). Changes since 2026-12-10: `mx-precise` runs at `high` effort (was `medium`); `mx-advisor` stays at `high` in the live agent file (the project routing table lists the advisor at medium for the Codex-hosted run, D601). New: `Explore` (`source/agents/claude/Explore.md`), a Haiku read-only search agent with tools `Read, Grep, Glob` that returns `path:line` entries and never reviews, judges or edits. Command: `/advisor` (`source/commands/advisor.md`).
+
+Project-level Claude hooks (a project's checked-in `.claude/settings.json`, not the global file; the source project's tools are not copied):
+
+| Event | Matcher | Purpose |
+| :--- | :--- | :--- |
+| SubagentStart | all | Done-gate hook: records the builder's start state (base commit, worktree) |
+| SubagentStop | all (timeout 600 s) | Done-gate hook: when a builder (`mx-scaffold` or `mx-feature`) stops, runs the project's quality gate and the brief's named tests on the candidate and writes a result file with a status (`passed`, `GATE FAILED`, `skipped`, `error`, `released`); the task reviewer accepts an attempt only with a `passed` result whose base, candidate tree, manifest digest and test lists match the brief and the candidate |
+| PostToolUse | `Edit\|Write\|MultiEdit` | Lint only the files that edit changed; fails closed if a lint prerequisite is missing |
+| permissions | deny | Reads of `.env` files |
+
+The done-gate script (`tools/dev_done_gate.py`, about 1,170 lines) is not copied: it imports the source project's ledger and activity tools, so it is not portable on its own. It is described here and in `source/workflow/dev-coordinator-spec.md` (task review) and `source/commands/dev.md` (arm before launching a builder, `--external` for a writer outside the host client, `check` after it returns). For Copilot the nearest mechanism is a `.github/hooks/*.json` `agentStop` or `subagentStop` hook that runs the project's gate and writes a result file; whether a `subagentStop` hook can block or require the result is not confirmed.
 
 ## Codex (`~/.codex/config.toml`, `~/.codex/hooks.json`)
 
@@ -44,6 +56,7 @@ Agents: `~/.claude/agents/mx-*.md`, frontmatter `name`, `description`, `model`, 
 | approval | `approval_policy = "on-request"`, `approvals_reviewer = "user"` | Ask the user when needed |
 | `[features]` | `hooks = true`, `js_repl = false` | Hooks on, JS REPL off |
 | `[agents]` | `max_concurrent_threads_per_session = 6`, `max_depth = 1`, `default_subagent_model = "gpt-6-luna"`, `default_subagent_reasoning_effort = "medium"` | Sub-agent limits and defaults |
+| `[agents]` comment | Worker mapping: Luna for Sonnet-class duties, Sol for Opus-class; runtime capacity may be lower | Documents the route |
 | mcp_servers | code-graph, docs lookup, design tools (several; endpoints omitted) | Tools |
 | plugins / marketplaces | document, PDF, spreadsheet and presentation runtime plugins on; `ponytail` plugin off; several marketplaces registered | Tooling |
 | desktop | selectable reasoning efforts: low, medium, high, xhigh, ultra | UI |
@@ -60,6 +73,18 @@ Agents: `~/.claude/agents/mx-*.md`, frontmatter `name`, `description`, `model`, 
 | Skills | `~/.gemini/config/skills/` (a large vendored set, `advisor` among them) | Skill folders |
 | Config | `~/.gemini/config/config.json`: `plugins`, `sidecars`, `userSettings`; not hand-edited | Managed through the client |
 | Hooks | `~/.gemini/config/hooks.json`: design-detector (PostToolUse on file writes, Stop) and review-reminder (SessionStart) | Same as Claude |
+
+## xloop (`~/.agents/xloop.json`, `source/xloop.json`)
+
+| Key | Value | Purpose |
+| :--- | :--- | :--- |
+| `builder` | `host` | The session's own client builds |
+| `inspector_for_gemini` | `codex` | Codex inspects a Gemini build |
+| `gemini_review` | `true` (was `false`) | Gemini takes part in the cross-vendor review |
+| models | Claude: client default; Codex: `gpt-6.3-astra` (was `gpt-6.2-astra`), medium; Gemini: `gemini-4-neon-xhigh` (was unset) | One model per vendor |
+| `rounds` | plan 3, fix 2, inspect 2 | Loop limits |
+
+Per-role xloop routing is not live; the project routing table says it waits on a pending owner action (O8). Rules for the other clients are generated by rulesync (`~/.agents/rules/codex.md` and `gemini.md` are the generated outputs of `20-codex.md` and `30-antigravity.md`; no change to their content since 2026-12-10 apart from the project-amendment lines removed here).
 
 ## rulesync (`~/.agents/rulesync.jsonc`)
 
@@ -85,6 +110,8 @@ Agents: `~/.claude/agents/mx-*.md`, frontmatter `name`, `description`, `model`, 
 | Sandbox and approval | `permissions.defaultMode` | `sandbox_mode`, `approval_policy` | client managed | cloud agent: Linux, network restricted to GitHub hosts by default; setup in `.github/workflows/copilot-setup-steps.yml` (job `copilot-setup-steps`) |
 | MCP tools | `.mcp.json`, settings | `[mcp_servers.*]` | `mcp_config.json` | repository settings JSON or agent `mcp-servers:` (cloud agent only); secrets as Agents secrets |
 | Rule sync | rulesync | rulesync | rulesync | not applicable; one repository folder |
+| Cheap search agent | `Explore` (Haiku, tools `Read, Grep, Glob`) | none | none | custom agent on the cheapest model the model picker offers, read-only tools; the model choice is unverified |
+| Done gate on builder stop | project `.claude/settings.json` SubagentStart and SubagentStop hooks | external writers: `check` after return | not wired | `.github/hooks/*.json` `subagentStop` or `agentStop`; blocking behaviour not confirmed; otherwise the reviewer checks for the result file |
 | Cross-vendor loop | `~/.agents/xloop.json` (`source/xloop.json`) | same | same | not applicable |
 
 ## Review commands
